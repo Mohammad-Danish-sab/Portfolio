@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { motion } from "framer-motion";
 import {
   ArrowDown,
@@ -6,6 +6,7 @@ import {
   ExternalLink,
   Plus,
   Pencil,
+  RefreshCw,
   Trash2,
 } from "lucide-react";
 import { FaGithub } from "react-icons/fa6";
@@ -19,30 +20,100 @@ const categories = ["All", "Full Stack", "AI / ML", "Automation"];
 export const Projects = () => {
   const [activeCategory, setActiveCategory] = useState("All");
   const [projects, setProjects] = useState([]);
+  const [loadedCategory, setLoadedCategory] = useState("");
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState("");
   const [showAllProjects, setShowAllProjects] = useState(false);
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [editingProject, setEditingProject] = useState(null);
-  const visibleProjects = showAllProjects ? projects : projects.slice(0, 3);
+  const requestRef = useRef(null);
+  const abortTimerRef = useRef(null);
+  const displayedProjects =
+    loadedCategory === activeCategory ? projects : [];
+  const visibleProjects = showAllProjects
+    ? displayedProjects
+    : displayedProjects.slice(0, 3);
 
-  const loadProjects = async () => {
-    setLoading(true);
-    try {
-      const cat = activeCategory === "All" ? "" : activeCategory;
-      const res = await fetchProjects(cat);
-      const data = Array.isArray(res.data) ? res.data : res.data?.data || [];
-      setProjects(data);
-    } catch (err) {
-      console.error("Failed to load projects:", err);
-      setProjects([]);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const loadProjects = useCallback(
+    (category = activeCategory, { forceRefresh = false } = {}) => {
+      const currentRequest = requestRef.current;
+      if (currentRequest && !currentRequest.controller.signal.aborted) {
+        if (currentRequest.category === category && !forceRefresh) {
+          return currentRequest.promise;
+        }
+        currentRequest.controller.abort();
+      }
+
+      const controller = new AbortController();
+      const request = { category, controller, promise: null };
+      requestRef.current = request;
+      setError("");
+      setLoading(!forceRefresh);
+      setRefreshing(forceRefresh);
+
+      request.promise = fetchProjects(category === "All" ? "" : category, {
+        signal: controller.signal,
+        forceRefresh,
+      })
+        .then((response) => {
+          if (requestRef.current !== request) return;
+          const data = Array.isArray(response.data)
+            ? response.data
+            : response.data?.data || [];
+          setProjects(data);
+          setLoadedCategory(category);
+        })
+        .catch((err) => {
+          if (
+            controller.signal.aborted ||
+            err.code === "ERR_CANCELED" ||
+            requestRef.current !== request
+          ) {
+            return;
+          }
+          console.error("Failed to load projects:", err);
+          setError(
+            err.response?.data?.detail ||
+              (err.code === "ECONNABORTED"
+                ? "Loading projects timed out. Please try again."
+                : "Projects could not be loaded. Check your connection and try again."),
+          );
+        })
+        .finally(() => {
+          if (requestRef.current !== request) return;
+          requestRef.current = null;
+          setLoading(false);
+          setRefreshing(false);
+        });
+
+      return request.promise;
+    },
+    [activeCategory],
+  );
 
   useEffect(() => {
+    if (abortTimerRef.current !== null) {
+      clearTimeout(abortTimerRef.current);
+      abortTimerRef.current = null;
+    }
     loadProjects();
-  }, [activeCategory]);
+    return () => {
+      const currentRequest = requestRef.current;
+      if (currentRequest?.category === activeCategory) {
+        abortTimerRef.current = setTimeout(() => {
+          if (requestRef.current === currentRequest) {
+            currentRequest.controller.abort();
+            requestRef.current = null;
+          }
+          abortTimerRef.current = null;
+        }, 0);
+      }
+    };
+  }, [activeCategory, loadProjects]);
+
+  const refreshProjects = () =>
+    loadProjects(activeCategory, { forceRefresh: true });
 
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -106,7 +177,7 @@ export const Projects = () => {
         <AddProjectModal
           isOpen={isAddModalOpen}
           onClose={() => setIsAddModalOpen(false)}
-          onProjectAdded={loadProjects}
+          onProjectAdded={refreshProjects}
         />
 
         {editingProject && (
@@ -114,7 +185,7 @@ export const Projects = () => {
             isOpen={!!editingProject}
             project={editingProject}
             onClose={() => setEditingProject(null)}
-            onProjectUpdated={loadProjects}
+            onProjectUpdated={refreshProjects}
           />
         )}
 
@@ -137,24 +208,84 @@ export const Projects = () => {
               </button>
             ))}
           </div>
-          {!loading && projects.length > 0 && (
-            <p className="text-center sm:text-right text-xs font-medium text-gray-500">
-              Showing {visibleProjects.length} of {projects.length}{" "}
-              {projects.length === 1 ? "project" : "projects"}
-            </p>
-          )}
+          <div className="flex items-center justify-center gap-4">
+            {!loading && displayedProjects.length > 0 && (
+              <p className="text-center sm:text-right text-xs font-medium text-gray-500">
+                Showing {visibleProjects.length} of {displayedProjects.length}{" "}
+                {displayedProjects.length === 1 ? "project" : "projects"}
+              </p>
+            )}
+            <button
+              type="button"
+              onClick={refreshProjects}
+              disabled={loading || refreshing}
+              aria-busy={refreshing}
+              className="inline-flex items-center gap-2 rounded-full border border-[#B95712]/30 bg-white px-4 py-2 text-sm font-semibold text-[#B95712] shadow-sm transition-colors hover:bg-[#B95712] hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <RefreshCw
+                size={15}
+                className={refreshing ? "animate-spin" : ""}
+              />
+              {refreshing ? "Refreshing..." : "Refresh"}
+            </button>
+          </div>
         </div>
 
-        {loading ? (
-          <div className="text-center text-red-600 py-12">
-            Loading projects...
+        {loading || (refreshing && displayedProjects.length === 0) ? (
+          <div
+            className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8"
+            aria-label="Loading projects"
+            aria-busy="true"
+          >
+            {Array.from({ length: 3 }, (_, index) => (
+              <div
+                key={index}
+                className="overflow-hidden rounded-2xl border border-[#302016]/[0.06] bg-white shadow-sm animate-pulse"
+              >
+                <div className="h-48 md:h-52 bg-[#e9e5df]" />
+                <div className="space-y-4 p-6">
+                  <div className="h-5 w-24 rounded bg-gray-200" />
+                  <div className="h-6 w-3/4 rounded bg-gray-200" />
+                  <div className="h-4 w-full rounded bg-gray-100" />
+                  <div className="h-4 w-5/6 rounded bg-gray-100" />
+                </div>
+              </div>
+            ))}
           </div>
-        ) : projects.length === 0 ? (
-          <div className="text-center text-red-500 py-12">
+        ) : error && displayedProjects.length === 0 ? (
+          <div className="py-12 text-center" role="alert">
+            <p className="mb-4 text-red-600">{error}</p>
+            <button
+              type="button"
+              onClick={refreshProjects}
+              disabled={refreshing}
+              className="rounded-full bg-[#B95712] px-5 py-2 text-sm font-semibold text-white hover:bg-[#a04a0e] disabled:opacity-60"
+            >
+              {refreshing ? "Retrying..." : "Retry"}
+            </button>
+          </div>
+        ) : displayedProjects.length === 0 ? (
+          <div className="py-12 text-center text-gray-600">
             No projects found in this category.
           </div>
         ) : (
           <>
+            {error && (
+              <div
+                className="mb-6 flex flex-wrap items-center justify-center gap-3 text-center text-sm text-red-600"
+                role="alert"
+              >
+                <span>{error}</span>
+                <button
+                  type="button"
+                  onClick={refreshProjects}
+                  disabled={refreshing}
+                  className="font-semibold underline disabled:opacity-60"
+                >
+                  Retry
+                </button>
+              </div>
+            )}
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 lg:gap-8">
               {visibleProjects.map((project, idx) => {
                 const tags = project.technologies || project.tags || [];
@@ -260,7 +391,7 @@ export const Projects = () => {
                 );
               })}
             </div>
-            {projects.length > 3 && (
+            {displayedProjects.length > 3 && (
               <div className="mt-10 flex justify-center">
                 <button
                   type="button"

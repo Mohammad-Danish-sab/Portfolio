@@ -16,9 +16,32 @@ const API = axios.create({
   baseURL: `${API_BASE_URL}/api/v1`,
 });
 
-// Fetch all projects (with optional category filter)
-export const fetchProjects = (category = "") =>
-  API.get(`/projects${category ? `?category=${category}` : ""}`);
+const PROJECTS_CACHE_TTL_MS = 30_000;
+const projectsCache = new Map();
+
+export const invalidateProjectsCache = () => projectsCache.clear();
+
+export const fetchProjects = (
+  category = "",
+  { signal, forceRefresh = false } = {},
+) => {
+  const cached = projectsCache.get(category);
+  if (!forceRefresh && cached && cached.expiresAt > Date.now()) {
+    return Promise.resolve({ data: cached.data });
+  }
+
+  return API.get("/projects", {
+    params: category ? { category } : undefined,
+    signal,
+    timeout: 20_000,
+  }).then((response) => {
+    projectsCache.set(category, {
+      data: response.data,
+      expiresAt: Date.now() + PROJECTS_CACHE_TTL_MS,
+    });
+    return response;
+  });
+};
 
 // Fetch a single project by ID
 export const fetchProjectById = (id) => API.get(`/projects/${id}`);
@@ -29,26 +52,35 @@ export const sendContactMessage = (contactData) =>
 
 // ---------------- ADMIN PROTECTED APIS ---------------- //
 
-export const createProject = (projectData, adminKey) =>
-  API.post("/projects/", projectData, {
+export const createProject = async (projectData, adminKey) => {
+  const response = await API.post("/projects/", projectData, {
     headers: {
       "x-admin-key": adminKey,
       "Content-Type": "multipart/form-data",
     },
   });
+  invalidateProjectsCache();
+  return response;
+};
 
-export const updateProject = (id, projectData, adminKey) =>
-  API.put(`/projects/${id}`, projectData, {
+export const updateProject = async (id, projectData, adminKey) => {
+  const response = await API.put(`/projects/${id}`, projectData, {
     headers: {
       "x-admin-key": adminKey,
       "Content-Type": "multipart/form-data",
     },
   });
+  invalidateProjectsCache();
+  return response;
+};
 
-export const deleteProject = (id, adminKey) =>
-  API.delete(`/projects/${id}`, {
+export const deleteProject = async (id, adminKey) => {
+  const response = await API.delete(`/projects/${id}`, {
     headers: { "x-admin-key": adminKey },
   });
+  invalidateProjectsCache();
+  return response;
+};
 
 export const fetchSkills = () => API.get("/skills/");
 
