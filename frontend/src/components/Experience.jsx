@@ -4,7 +4,7 @@ import { Calendar, Building2 } from "lucide-react";
 const experiences = [
   {
     period: "Jan 2026 - Present",
-    role: "AI / Agentic AI Intern",
+    role: "AI Engineer Intern",
     company: "ZaviaNexus Infoventures Pvt. Ltd.",
     description:
       "Working on ZipMinds, an AI-enabled educational platform for kids, developing intelligent learning experiences and agentic AI workflows using Python, LangChain, and LangGraph.",
