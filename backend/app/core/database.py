@@ -19,10 +19,26 @@ def get_db():
 def ensure_project_image_columns():
     """Add new image metadata columns when upgrading an existing NeonDB database."""
     statements = (
-        "ALTER TABLE projects ADD COLUMN IF NOT EXISTS image_public_id VARCHAR",
+        "ALTER TABLE projects ADD COLUMN IF NOT EXISTS cloudinary_public_id VARCHAR",
+        "ALTER TABLE projects ADD COLUMN IF NOT EXISTS image_format VARCHAR",
+        "ALTER TABLE projects ADD COLUMN IF NOT EXISTS image_size INTEGER",
+        "ALTER TABLE projects ADD COLUMN IF NOT EXISTS image_width INTEGER",
+        "ALTER TABLE projects ADD COLUMN IF NOT EXISTS image_height INTEGER",
+        "ALTER TABLE projects ADD COLUMN IF NOT EXISTS image_alt_text VARCHAR",
         "ALTER TABLE projects ADD COLUMN IF NOT EXISTS image_metadata JSONB",
         "ALTER TABLE projects ADD COLUMN IF NOT EXISTS screenshot_public_ids TEXT[]",
         "ALTER TABLE projects ADD COLUMN IF NOT EXISTS screenshot_metadata JSONB",
+        """DO $$
+        BEGIN
+            IF EXISTS (
+                SELECT 1 FROM information_schema.columns
+                WHERE table_name = 'projects' AND column_name = 'image_public_id'
+            ) THEN
+                UPDATE projects
+                SET cloudinary_public_id = image_public_id
+                WHERE cloudinary_public_id IS NULL AND image_public_id IS NOT NULL;
+            END IF;
+        END $$""",
     )
     with engine.begin() as connection:
         for statement in statements:

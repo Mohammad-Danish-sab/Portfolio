@@ -16,6 +16,7 @@ export const EditProjectModal = ({
     technologies: "",
     github_url: "",
     live_url: "",
+    image_alt_text: "",
   });
   const [image, setImage] = useState(null);
   const [screenshots, setScreenshots] = useState([]);
@@ -35,6 +36,7 @@ export const EditProjectModal = ({
           : project.technologies || "",
         github_url: project.github_url || "",
         live_url: project.live_url || "",
+        image_alt_text: project.image_alt_text || "",
       });
     }
   }, [project]);
@@ -196,6 +198,20 @@ export const EditProjectModal = ({
               accept="image/*"
               onChange={(e) => setImage(e.target.files[0])}
               className="w-full text-xs text-gray-600"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-gray-700 mb-1">
+              Cover Image Alt Text
+            </label>
+            <input
+              type="text"
+              value={formData.image_alt_text}
+              onChange={(e) =>
+                setFormData({ ...formData, image_alt_text: e.target.value })
+              }
+              className="w-full px-3 py-2 border rounded-lg text-sm border-gray-300"
             />
           </div>
 

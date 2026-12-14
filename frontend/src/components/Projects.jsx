@@ -351,7 +351,7 @@ export const Projects = () => {
                         <div className="h-48 md:h-52 overflow-hidden relative bg-[#e9e5df]">
                           <img
                             src={getAssetUrl(project.image_url)}
-                            alt={project.title}
+                            alt={project.image_alt_text || project.title}
                             loading="lazy"
                             decoding="async"
                             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"

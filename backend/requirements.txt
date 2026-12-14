@@ -28,4 +28,5 @@ typing_extensions==4.15.0
 uvicorn==0.49.0
 email-validator==2.3.0
 cloudinary==1.44.1
+alembic==1.16.5
 

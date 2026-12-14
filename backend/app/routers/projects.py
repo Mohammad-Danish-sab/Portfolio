@@ -67,6 +67,7 @@ async def create_project(
     technologies: str = Form(...),
     github_url: Optional[str] = Form(None),
     live_url: Optional[str] = Form(None),
+    image_alt_text: Optional[str] = Form(None),
     image: Optional[UploadFile] = File(None),
     screenshots: List[UploadFile] = File(default=[]),
     x_admin_key: str = Header(..., alias="x-admin-key"),
@@ -97,7 +98,12 @@ async def create_project(
         live_url=live_url,
         image_url=image_upload["url"] if image_upload else None,
         screenshots=[item["url"] for item in screenshot_uploads],
-        image_public_id=image_upload["public_id"] if image_upload else None,
+        cloudinary_public_id=image_upload["public_id"] if image_upload else None,
+        image_format=image_upload["metadata"].get("format") if image_upload else None,
+        image_size=image_upload["metadata"].get("bytes") if image_upload else None,
+        image_width=image_upload["metadata"].get("width") if image_upload else None,
+        image_height=image_upload["metadata"].get("height") if image_upload else None,
+        image_alt_text=image_alt_text,
         image_metadata=image_upload["metadata"] if image_upload else None,
         screenshot_public_ids=[item["public_id"] for item in screenshot_uploads],
         screenshot_metadata=[item["metadata"] for item in screenshot_uploads],
@@ -126,6 +132,7 @@ async def update_project(
     technologies: str = Form(...),
     github_url: Optional[str] = Form(None),
     live_url: Optional[str] = Form(None),
+    image_alt_text: Optional[str] = Form(None),
     image: Optional[UploadFile] = File(None),
     screenshots: List[UploadFile] = File(default=[]),
     x_admin_key: str = Header(..., alias="x-admin-key"),
@@ -145,8 +152,9 @@ async def update_project(
     project.technologies = tech_list
     project.github_url = github_url
     project.live_url = live_url
+    project.image_alt_text = image_alt_text
 
-    old_cover_public_id = project.image_public_id
+    old_cover_public_id = project.cloudinary_public_id
     old_screenshot_public_ids = list(project.screenshot_public_ids or [])
     new_cover_public_id = None
     new_screenshot_public_ids = []
@@ -158,7 +166,11 @@ async def update_project(
             raise
         new_cover_public_id = image_upload["public_id"]
         project.image_url = image_upload["url"]
-        project.image_public_id = image_upload["public_id"]
+        project.cloudinary_public_id = image_upload["public_id"]
+        project.image_format = image_upload["metadata"].get("format")
+        project.image_size = image_upload["metadata"].get("bytes")
+        project.image_width = image_upload["metadata"].get("width")
+        project.image_height = image_upload["metadata"].get("height")
         project.image_metadata = image_upload["metadata"]
 
     valid_screenshots = [
@@ -217,8 +229,8 @@ async def delete_project(
         raise HTTPException(status_code=404, detail="Project not found")
 
     public_ids = list(project.screenshot_public_ids or [])
-    if project.image_public_id:
-        public_ids.append(project.image_public_id)
+    if project.cloudinary_public_id:
+        public_ids.append(project.cloudinary_public_id)
 
     db.delete(project)
     db.commit()

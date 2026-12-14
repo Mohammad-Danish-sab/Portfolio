@@ -95,7 +95,7 @@ export const ProjectDetail = () => {
           <div className="rounded-2xl overflow-hidden mb-8 border border-gray-100 shadow-sm">
             <img
               src={getAssetUrl(project.image_url)}
-              alt={project.title}
+              alt={project.image_alt_text || project.title}
               className="w-full h-64 sm:h-87.5 md:h-112.5 object-cover"
             />
           </div>
