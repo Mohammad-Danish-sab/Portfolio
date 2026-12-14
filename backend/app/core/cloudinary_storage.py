@@ -7,11 +7,12 @@ import cloudinary.uploader
 import cloudinary.api
 from cloudinary.utils import cloudinary_url
 from fastapi import HTTPException, UploadFile, status
+from PIL import Image, UnidentifiedImageError
 
 from app.core.config import settings
 
 
-MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024
+MAX_IMAGE_SIZE_BYTES = settings.IMAGE_MAX_UPLOAD_SIZE_MB * 1024 * 1024
 logger = logging.getLogger(__name__)
 
 cloudinary.config(
@@ -99,11 +100,23 @@ async def get_image_metadata(public_id: str) -> Dict:
 def validate_image(file: UploadFile) -> None:
     if not file or not file.filename:
         return
-    if not (file.content_type or "").lower().startswith("image/"):
+    try:
+        file.file.seek(0)
+        with Image.open(file.file) as image:
+            image_format = (image.format or "").upper()
+            if image_format not in {"JPEG", "PNG", "WEBP"}:
+                raise HTTPException(
+                    status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+                    detail="Only JPEG, PNG and WEBP images are supported.",
+                )
+            image.verify()
+    except (UnidentifiedImageError, OSError) as exc:
         raise HTTPException(
-            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
-            detail=f"{file.filename} is not a supported image.",
-        )
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="The uploaded file is not a valid image.",
+        ) from exc
+    finally:
+        file.file.seek(0)
 
 
 async def upload_image(file: UploadFile) -> Dict:
@@ -118,7 +131,10 @@ async def upload_image(file: UploadFile) -> Dict:
     if size > MAX_IMAGE_SIZE_BYTES:
         raise HTTPException(
             status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            detail=f"{file.filename} exceeds the 10 MB image size limit.",
+            detail=(
+                f"{file.filename} exceeds the "
+                f"{settings.IMAGE_MAX_UPLOAD_SIZE_MB} MB image size limit."
+            ),
         )
 
     try:
@@ -126,7 +142,7 @@ async def upload_image(file: UploadFile) -> Dict:
         result = await asyncio.to_thread(
             cloudinary.uploader.upload,
             file.file,
-            folder="portfolio/projects",
+            folder=settings.CLOUDINARY_FOLDER,
             resource_type="image",
             overwrite=False,
             use_filename=True,
@@ -164,9 +180,13 @@ async def upload_image(file: UploadFile) -> Dict:
     }
 
 
-async def delete_image(public_id: str | None) -> None:
+async def delete_image(
+    public_id: str | None,
+    *,
+    raise_on_error: bool = False,
+) -> bool:
     if not public_id:
-        return
+        return True
     try:
         result = await asyncio.to_thread(
             cloudinary.uploader.destroy,
@@ -179,5 +199,19 @@ async def delete_image(public_id: str | None) -> None:
                 "Cloudinary deletion returned unexpected result for %s",
                 public_id,
             )
-    except Exception:
+            if raise_on_error:
+                raise HTTPException(
+                    status_code=status.HTTP_502_BAD_GATEWAY,
+                    detail="Cloudinary failed to delete the image.",
+                )
+        return True
+    except HTTPException:
+        raise
+    except Exception as exc:
         logger.exception("Cloudinary image deletion failed")
+        if raise_on_error:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Cloudinary failed to delete the image.",
+            ) from exc
+        return False
