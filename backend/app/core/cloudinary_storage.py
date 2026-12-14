@@ -1,14 +1,18 @@
 import asyncio
-from typing import Dict
+import logging
+from typing import Dict, Optional
 
 import cloudinary
 import cloudinary.uploader
+import cloudinary.api
+from cloudinary.utils import cloudinary_url
 from fastapi import HTTPException, UploadFile, status
 
 from app.core.config import settings
 
 
 MAX_IMAGE_SIZE_BYTES = 10 * 1024 * 1024
+logger = logging.getLogger(__name__)
 
 cloudinary.config(
     cloud_name=settings.CLOUDINARY_CLOUD_NAME,
@@ -16,6 +20,80 @@ cloudinary.config(
     api_secret=settings.CLOUDINARY_API_SECRET,
     secure=True,
 )
+
+
+def is_configured() -> bool:
+    return bool(
+        settings.CLOUDINARY_CLOUD_NAME
+        and settings.CLOUDINARY_API_KEY
+        and settings.CLOUDINARY_API_SECRET
+    )
+
+
+def require_configuration() -> None:
+    if not is_configured():
+        logger.error("Cloudinary credentials are missing")
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Cloudinary is not configured on the server.",
+        )
+
+
+async def verify_connectivity() -> Dict:
+    require_configuration()
+    try:
+        result = await asyncio.to_thread(cloudinary.api.ping)
+        if not result or result.get("status") != "ok":
+            raise RuntimeError("Cloudinary ping did not return an OK status")
+        logger.info("Cloudinary connectivity verified")
+        return {"status": "ok", "provider": "cloudinary"}
+    except Exception as exc:
+        logger.exception("Cloudinary connectivity check failed")
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Unable to connect to Cloudinary.",
+        ) from exc
+
+
+def get_optimized_url(
+    public_id: str,
+    *,
+    width: Optional[int] = None,
+    height: Optional[int] = None,
+) -> str:
+    require_configuration()
+    transformation = {
+        "fetch_format": "auto",
+        "quality": "auto",
+        "crop": "limit",
+    }
+    if width:
+        transformation["width"] = width
+    if height:
+        transformation["height"] = height
+
+    secure_url, _ = cloudinary_url(
+        public_id,
+        secure=True,
+        transformation=[transformation],
+    )
+    return secure_url
+
+
+async def get_image_metadata(public_id: str) -> Dict:
+    require_configuration()
+    try:
+        return await asyncio.to_thread(
+            cloudinary.api.resource,
+            public_id,
+            resource_type="image",
+        )
+    except Exception as exc:
+        logger.exception("Failed to retrieve Cloudinary metadata")
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="Unable to retrieve Cloudinary image metadata.",
+        ) from exc
 
 
 def validate_image(file: UploadFile) -> None:
@@ -30,17 +108,7 @@ def validate_image(file: UploadFile) -> None:
 
 async def upload_image(file: UploadFile) -> Dict:
     validate_image(file)
-    if not all(
-        (
-            settings.CLOUDINARY_CLOUD_NAME,
-            settings.CLOUDINARY_API_KEY,
-            settings.CLOUDINARY_API_SECRET,
-        )
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Cloudinary is not configured on the server.",
-        )
+    require_configuration()
 
     file.file.seek(0)
     position = file.file.tell()
@@ -65,9 +133,10 @@ async def upload_image(file: UploadFile) -> Dict:
             unique_filename=True,
         )
     except Exception as exc:
+        logger.exception("Cloudinary image upload failed")
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
-            detail=f"Cloudinary upload failed: {exc}",
+            detail="Cloudinary image upload failed.",
         ) from exc
 
     public_id = result.get("public_id")
@@ -99,12 +168,16 @@ async def delete_image(public_id: str | None) -> None:
     if not public_id:
         return
     try:
-        await asyncio.to_thread(
+        result = await asyncio.to_thread(
             cloudinary.uploader.destroy,
             public_id,
             resource_type="image",
             invalidate=True,
         )
+        if result.get("result") not in ("ok", "not found"):
+            logger.warning(
+                "Cloudinary deletion returned unexpected result for %s",
+                public_id,
+            )
     except Exception:
-        # Database and Cloudinary cleanup are intentionally independent.
-        return
+        logger.exception("Cloudinary image deletion failed")

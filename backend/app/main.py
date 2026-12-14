@@ -7,7 +7,7 @@ from app.core.database import Base, engine, ensure_project_image_columns
 
 # Import model modules to register tables in Base.metadata
 from app.models import project, contact, skill 
-from app.routers import projects, contact as contact_router, skills 
+from app.routers import projects, contact as contact_router, skills, cloudinary
 
 # Create database tables if they don't exist
 Base.metadata.create_all(bind=engine)
@@ -41,6 +41,11 @@ app.add_middleware(
 app.include_router(projects.router, prefix=f"{settings.API_V1_STR}", tags=["Projects"])
 app.include_router(contact_router.router, prefix=f"{settings.API_V1_STR}", tags=["Contact"])
 app.include_router(skills.router, prefix=f"{settings.API_V1_STR}", tags=["Skills"])
+app.include_router(
+    cloudinary.router,
+    prefix=f"{settings.API_V1_STR}",
+    tags=["Cloudinary"],
+)
 
 @app.get("/")
 def root():
