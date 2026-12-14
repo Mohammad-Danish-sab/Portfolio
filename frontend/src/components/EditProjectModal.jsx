@@ -1,6 +1,14 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { X } from "lucide-react";
-import { updateProject } from "../services/api";
+import {
+  deleteProjectImage,
+  updateProject,
+  updateProjectImage,
+  uploadProjectImage,
+  getAssetUrl,
+} from "../services/api";
+import { ProjectImageUpload } from "./ProjectImageUpload";
+import toast from "react-hot-toast";
 
 export const EditProjectModal = ({
   isOpen,
@@ -10,36 +18,21 @@ export const EditProjectModal = ({
 }) => {
   const [formData, setFormData] = useState({
     admin_key: "",
-    title: "",
-    description: "",
-    category: "Full Stack",
-    technologies: "",
-    github_url: "",
-    live_url: "",
-    image_alt_text: "",
+    title: project?.title || "",
+    description: project?.description || "",
+    category: project?.category || "Full Stack",
+    technologies: Array.isArray(project?.technologies)
+      ? project.technologies.join(", ")
+      : project?.technologies || "",
+    github_url: project?.github_url || "",
+    live_url: project?.live_url || "",
+    image_alt_text: project?.image_alt_text || "",
   });
   const [image, setImage] = useState(null);
   const [screenshots, setScreenshots] = useState([]);
   const [submitting, setSubmitting] = useState(false);
-
-  useEffect(() => {
-    if (project) {
-      setImage(null);
-      setScreenshots([]);
-      setFormData({
-        admin_key: "",
-        title: project.title || "",
-        description: project.description || "",
-        category: project.category || "Full Stack",
-        technologies: Array.isArray(project.technologies)
-          ? project.technologies.join(", ")
-          : project.technologies || "",
-        github_url: project.github_url || "",
-        live_url: project.live_url || "",
-        image_alt_text: project.image_alt_text || "",
-      });
-    }
-  }, [project]);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [imageRemoved, setImageRemoved] = useState(false);
 
   if (!isOpen || !project) return null;
 
@@ -61,12 +54,41 @@ export const EditProjectModal = ({
       screenshots.forEach((file) => data.append("screenshots", file));
 
       await updateProject(projectId, data, formData.admin_key);
-      alert("Project updated successfully!");
+      if (imageRemoved) {
+        await deleteProjectImage(projectId, formData.admin_key);
+      } else if (image) {
+        const onUploadProgress = (event) => {
+          if (!event.total) return;
+          setUploadProgress(
+            Math.min(100, Math.round((event.loaded * 100) / event.total)),
+          );
+        };
+        if (project.image_url) {
+          await updateProjectImage(
+            projectId,
+            image,
+            formData.admin_key,
+            formData.image_alt_text,
+            onUploadProgress,
+          );
+        } else {
+          await uploadProjectImage(
+            projectId,
+            image,
+            formData.admin_key,
+            formData.image_alt_text,
+            onUploadProgress,
+          );
+        }
+      }
+      toast.success("Project updated successfully.");
       onProjectUpdated();
       onClose();
     } catch (err) {
       console.error("Update error:", err);
-      alert(`Update failed: ${err.response?.data?.detail || "Please try again."}`);
+      toast.error(
+        `Update failed: ${err.response?.data?.detail || "Please try again."}`,
+      );
     } finally {
       setSubmitting(false);
     }
@@ -191,13 +213,28 @@ export const EditProjectModal = ({
 
           <div>
             <label className="block text-xs font-semibold text-gray-700 mb-1">
-              Replace Main Image (optional)
+              Project Cover Image
             </label>
-            <input
-              type="file"
-              accept="image/*"
-              onChange={(e) => setImage(e.target.files[0])}
-              className="w-full text-xs text-gray-600"
+            <ProjectImageUpload
+              file={image}
+              onFileChange={(selectedFile) => {
+                setImage(selectedFile);
+                if (selectedFile) setImageRemoved(false);
+              }}
+              existingUrl={
+                imageRemoved
+                  ? ""
+                  : project.image_url
+                    ? getAssetUrl(project.image_url)
+                    : ""
+              }
+              existingAlt={formData.image_alt_text || project.title}
+              onRemove={() => {
+                setImage(null);
+                setImageRemoved(true);
+              }}
+              progress={uploadProgress}
+              uploading={submitting}
             />
           </div>
 

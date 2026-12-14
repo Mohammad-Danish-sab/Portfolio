@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { X, Upload, Lock } from "lucide-react";
 import { createProject } from "../services/api";
+import { ProjectImageUpload } from "./ProjectImageUpload";
+import toast from "react-hot-toast";
 
 export const AddProjectModal = ({ isOpen, onClose, onProjectAdded }) => {
   const [adminKey, setAdminKey] = useState("");
@@ -15,6 +17,7 @@ export const AddProjectModal = ({ isOpen, onClose, onProjectAdded }) => {
   const [screenshotFiles, setScreenshotFiles] = useState([]);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+  const [uploadProgress, setUploadProgress] = useState(0);
 
   if (!isOpen) return null;
 
@@ -43,7 +46,12 @@ export const AddProjectModal = ({ isOpen, onClose, onProjectAdded }) => {
         });
       }
 
-      await createProject(formData, adminKey);
+      await createProject(formData, adminKey, (event) => {
+        if (!event.total) return;
+        setUploadProgress(
+          Math.min(100, Math.round((event.loaded * 100) / event.total)),
+        );
+      });
 
       // Reset state on success
       setAdminKey("");
@@ -55,7 +63,9 @@ export const AddProjectModal = ({ isOpen, onClose, onProjectAdded }) => {
       setCoverFile(null);
       setImageAltText("");
       setScreenshotFiles([]);
+      setUploadProgress(0);
 
+      toast.success("Project published successfully.");
       onProjectAdded();
       onClose();
     } catch (err) {
@@ -69,6 +79,7 @@ export const AddProjectModal = ({ isOpen, onClose, onProjectAdded }) => {
       } else {
         setErrorMsg("Failed to upload. Please check backend connection.");
       }
+      toast.error("Project upload failed.");
     } finally {
       setLoading(false);
     }
@@ -171,11 +182,12 @@ export const AddProjectModal = ({ isOpen, onClose, onProjectAdded }) => {
             <label className="block text-xs font-semibold text-gray-700 mb-1">
               Cover Image
             </label>
-            <input
-              type="file"
-              accept="image/*"
-              className="w-full p-2 border border-gray-200 rounded-xl text-sm text-gray-600"
-              onChange={(e) => setCoverFile(e.target.files[0] || null)}
+            <ProjectImageUpload
+              file={coverFile}
+              onFileChange={setCoverFile}
+              existingAlt={imageAltText}
+              progress={uploadProgress}
+              uploading={loading}
             />
           </div>
 

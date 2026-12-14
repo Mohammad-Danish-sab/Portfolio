@@ -52,12 +52,17 @@ export const sendContactMessage = (contactData) =>
 
 // ---------------- ADMIN PROTECTED APIS ---------------- //
 
-export const createProject = async (projectData, adminKey) => {
+export const createProject = async (
+  projectData,
+  adminKey,
+  onUploadProgress,
+) => {
   const response = await API.post("/projects/", projectData, {
     headers: {
       "x-admin-key": adminKey,
       "Content-Type": "multipart/form-data",
     },
+    onUploadProgress,
   });
   invalidateProjectsCache();
   return response;
@@ -81,6 +86,52 @@ export const deleteProject = async (id, adminKey) => {
   invalidateProjectsCache();
   return response;
 };
+
+export const uploadProjectImage = async (
+  id,
+  file,
+  adminKey,
+  altText = "",
+  onUploadProgress,
+) => {
+  const formData = new FormData();
+  formData.append("image", file);
+  if (altText) formData.append("image_alt_text", altText);
+  const response = await API.post(`/projects/${id}/image`, formData, {
+    headers: { "x-admin-key": adminKey },
+    onUploadProgress,
+  });
+  invalidateProjectsCache();
+  return response;
+};
+
+export const updateProjectImage = async (
+  id,
+  file,
+  adminKey,
+  altText = "",
+  onUploadProgress,
+) => {
+  const formData = new FormData();
+  formData.append("image", file);
+  if (altText) formData.append("image_alt_text", altText);
+  const response = await API.put(`/projects/${id}/image`, formData, {
+    headers: { "x-admin-key": adminKey },
+    onUploadProgress,
+  });
+  invalidateProjectsCache();
+  return response;
+};
+
+export const deleteProjectImage = async (id, adminKey) => {
+  const response = await API.delete(`/projects/${id}/image`, {
+    headers: { "x-admin-key": adminKey },
+  });
+  invalidateProjectsCache();
+  return response;
+};
+
+export const getProjectImage = (id) => API.get(`/projects/${id}/image`);
 
 export const fetchSkills = () => API.get("/skills/");
 

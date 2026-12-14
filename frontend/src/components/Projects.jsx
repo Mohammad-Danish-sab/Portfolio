@@ -227,6 +227,7 @@ export const Projects = () => {
 
         {editingProject && (
           <EditProjectModal
+            key={editingProject.id || editingProject._id}
             isOpen={!!editingProject}
             project={editingProject}
             onClose={() => setEditingProject(null)}
@@ -347,18 +348,24 @@ export const Projects = () => {
                       to={`/projects/${projectId}`}
                       className="flex flex-col h-full"
                     >
-                      {project.image_url && (
-                        <div className="h-48 md:h-52 overflow-hidden relative bg-[#e9e5df]">
-                          <img
-                            src={getAssetUrl(project.image_url)}
-                            alt={project.image_alt_text || project.title}
-                            loading="lazy"
-                            decoding="async"
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                          />
+                      <div className="h-48 md:h-52 overflow-hidden relative bg-[#e9e5df]">
+                        <img
+                          src={
+                            project.image_url
+                              ? getAssetUrl(project.image_url)
+                              : "/project-fallback.svg"
+                          }
+                          onError={(event) => {
+                            event.currentTarget.onerror = null;
+                            event.currentTarget.src = "/project-fallback.svg";
+                          }}
+                          alt={project.image_alt_text || project.title}
+                          loading="lazy"
+                          decoding="async"
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                        />
                           <div className="absolute inset-x-0 bottom-0 h-16 bg-linear-to-t from-black/30 to-transparent pointer-events-none" />
-                        </div>
-                      )}
+                      </div>
 
                       <div className="p-6 flex-1 flex flex-col justify-between">
                         <div>
