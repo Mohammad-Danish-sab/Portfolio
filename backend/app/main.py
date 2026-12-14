@@ -1,6 +1,9 @@
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi import Request
+from fastapi.responses import JSONResponse
+from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.config import settings
 from app.core.database import Base, engine, ensure_project_image_columns
@@ -36,6 +39,20 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.exception_handler(SQLAlchemyError)
+async def database_exception_handler(
+    request: Request,
+    exc: SQLAlchemyError,
+):
+    return JSONResponse(
+        status_code=503,
+        content={
+            "success": False,
+            "detail": "Database temporarily unavailable.",
+        },
+    )
 
 # Include routers with explicit API V1 prefixes
 app.include_router(projects.router, prefix=f"{settings.API_V1_STR}", tags=["Projects"])

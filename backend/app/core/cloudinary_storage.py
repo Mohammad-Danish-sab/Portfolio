@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import uuid
 from typing import Dict, Optional
 
 import cloudinary
@@ -29,6 +30,14 @@ def is_configured() -> bool:
         and settings.CLOUDINARY_API_KEY
         and settings.CLOUDINARY_API_SECRET
     )
+
+
+def is_project_asset(public_id: str, project_id: int) -> bool:
+    if not public_id:
+        return False
+    expected_prefix = f"{settings.CLOUDINARY_FOLDER}/project-{project_id}-"
+    legacy_new_prefix = f"project-{project_id}-"
+    return public_id.startswith(expected_prefix) or public_id.startswith(legacy_new_prefix)
 
 
 def require_configuration() -> None:
@@ -119,7 +128,11 @@ def validate_image(file: UploadFile) -> None:
         file.file.seek(0)
 
 
-async def upload_image(file: UploadFile) -> Dict:
+async def upload_image(
+    file: UploadFile,
+    *,
+    project_id: int | None = None,
+) -> Dict:
     validate_image(file)
     require_configuration()
 
@@ -139,14 +152,18 @@ async def upload_image(file: UploadFile) -> Dict:
 
     try:
         file.file.seek(0)
+        public_id_prefix = (
+            f"project-{project_id}"
+            if project_id is not None
+            else f"asset"
+        )
         result = await asyncio.to_thread(
             cloudinary.uploader.upload,
             file.file,
             folder=settings.CLOUDINARY_FOLDER,
             resource_type="image",
             overwrite=False,
-            use_filename=True,
-            unique_filename=True,
+            public_id=f"{public_id_prefix}-{uuid.uuid4().hex}",
         )
     except Exception as exc:
         logger.exception("Cloudinary image upload failed")
@@ -188,23 +205,33 @@ async def delete_image(
     if not public_id:
         return True
     try:
-        result = await asyncio.to_thread(
-            cloudinary.uploader.destroy,
-            public_id,
-            resource_type="image",
-            invalidate=True,
-        )
-        if result.get("result") not in ("ok", "not found"):
-            logger.warning(
-                "Cloudinary deletion returned unexpected result for %s",
-                public_id,
-            )
-            if raise_on_error:
-                raise HTTPException(
-                    status_code=status.HTTP_502_BAD_GATEWAY,
-                    detail="Cloudinary failed to delete the image.",
+        for attempt in range(3):
+            try:
+                result = await asyncio.to_thread(
+                    cloudinary.uploader.destroy,
+                    public_id,
+                    resource_type="image",
+                    invalidate=True,
                 )
-        return True
+                if result.get("result") in ("ok", "not found"):
+                    return True
+                logger.warning(
+                    "Cloudinary deletion attempt %s returned %s for asset %s",
+                    attempt + 1,
+                    result.get("result"),
+                    public_id,
+                )
+            except Exception:
+                logger.exception(
+                    "Cloudinary deletion attempt %s failed",
+                    attempt + 1,
+                )
+        if raise_on_error:
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="Cloudinary failed to delete the image after retries.",
+            )
+        return False
     except HTTPException:
         raise
     except Exception as exc:

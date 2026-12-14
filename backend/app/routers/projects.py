@@ -6,7 +6,11 @@ from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Uploa
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.core.cloudinary_storage import delete_image, upload_image
+from app.core.cloudinary_storage import (
+    delete_image,
+    is_project_asset,
+    upload_image,
+)
 from app.core.database import get_db
 from app.models.project import Project
 from app.schemas.project import ProjectResponse
@@ -52,6 +56,7 @@ def get_all_projects(category: Optional[str] = None, db: Session = Depends(get_d
 
 def project_image_response(project: Project) -> dict:
     return {
+        "success": True,
         "project": {
             "id": project.id,
             "title": project.title,
@@ -100,7 +105,7 @@ async def upload_project_image(
             detail="Project already has an image. Use PUT to replace it.",
         )
 
-    image_upload = await upload_image(image)
+    image_upload = await upload_image(image, project_id=project_id)
     project.image_url = image_upload["url"]
     project.cloudinary_public_id = image_upload["public_id"]
     project.image_format = image_upload["metadata"].get("format")
@@ -139,7 +144,7 @@ async def replace_project_image(
         raise HTTPException(status_code=404, detail="Project not found")
 
     old_public_id = project.cloudinary_public_id
-    image_upload = await upload_image(image)
+    image_upload = await upload_image(image, project_id=project_id)
 
     project.image_url = image_upload["url"]
     project.cloudinary_public_id = image_upload["public_id"]
@@ -162,7 +167,7 @@ async def replace_project_image(
             detail="New image could not be saved to the project.",
         ) from exc
 
-    if old_public_id:
+    if old_public_id and is_project_asset(old_public_id, project_id):
         await delete_image(old_public_id)
     return project_image_response(project)
 
@@ -180,12 +185,18 @@ async def delete_project_image(
 
     if not project.cloudinary_public_id and not project.image_url:
         return {
+            "success": True,
             "message": "Project has no uploaded image.",
             "project_id": project_id,
         }
 
     public_id = project.cloudinary_public_id
     if public_id:
+        if not is_project_asset(public_id, project_id):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="The stored image public ID is not owned by this project.",
+            )
         await delete_image(public_id, raise_on_error=True)
 
     project.image_url = None
@@ -209,6 +220,7 @@ async def delete_project_image(
         ) from exc
 
     return {
+        "success": True,
         "message": "Project image deleted successfully.",
         "project_id": project_id,
     }
@@ -242,12 +254,18 @@ async def create_project(
     verify_admin_key(x_admin_key)
 
     tech_list = parse_technologies(technologies)
-    image_upload = await upload_image(image) if image and image.filename else None
+    image_upload = (
+        await upload_image(image)
+        if image and image.filename
+        else None
+    )
     screenshot_uploads = []
     for shot in screenshots:
         if shot and shot.filename:
             try:
-                screenshot_uploads.append(await upload_image(shot))
+                screenshot_uploads.append(
+                    await upload_image(shot, project_id=project_id)
+                )
             except HTTPException:
                 if image_upload:
                     await delete_image(image_upload["public_id"])
@@ -327,7 +345,7 @@ async def update_project(
 
     if image and image.filename:
         try:
-            image_upload = await upload_image(image)
+            image_upload = await upload_image(image, project_id=project_id)
         except HTTPException:
             raise
         new_cover_public_id = image_upload["public_id"]
@@ -346,7 +364,7 @@ async def update_project(
         screenshot_uploads = []
         try:
             for shot in valid_screenshots:
-                uploaded = await upload_image(shot)
+                uploaded = await upload_image(shot, project_id=project_id)
                 screenshot_uploads.append(uploaded)
                 new_screenshot_public_ids.append(uploaded["public_id"])
         except HTTPException:
@@ -401,5 +419,6 @@ async def delete_project(
     db.delete(project)
     db.commit()
     for public_id in public_ids:
-        await delete_image(public_id)
+        if is_project_asset(public_id, project_id):
+            await delete_image(public_id)
     return {"message": f"Project with ID {project_id} deleted successfully."}
