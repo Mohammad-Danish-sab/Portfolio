@@ -10,7 +10,12 @@ import {
 } from "lucide-react";
 import { FaGithub } from "react-icons/fa6";
 import { Link } from "react-router-dom";
-import { deleteProject, fetchProjects, getAssetUrl } from "../services/api";
+import {
+  deleteProject,
+  fetchProjects,
+  getOptimizedImageUrl,
+  getResponsiveImageUrlSet,
+} from "../services/api";
 import { AddProjectModal } from "./AddProjectModal";
 import { EditProjectModal } from "./EditProjectModal";
 
@@ -352,9 +357,20 @@ export const Projects = () => {
                         <img
                           src={
                             project.image_url
-                              ? getAssetUrl(project.image_url)
+                              ? getOptimizedImageUrl(project.image_url, {
+                                  width: 768,
+                                  aspectRatio: "16:9",
+                                })
                               : "/project-fallback.svg"
                           }
+                          srcSet={
+                            project.image_url
+                              ? getResponsiveImageUrlSet(project.image_url, [480, 768, 1024], {
+                                  aspectRatio: "16:9",
+                                })
+                              : undefined
+                          }
+                          sizes="(max-width: 767px) 100vw, (max-width: 1023px) 50vw, 33vw"
                           onError={(event) => {
                             event.currentTarget.onerror = null;
                             event.currentTarget.src = "/project-fallback.svg";
@@ -362,6 +378,7 @@ export const Projects = () => {
                           alt={project.image_alt_text || project.title}
                           loading="lazy"
                           decoding="async"
+                          fetchPriority="low"
                           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                         />
                           <div className="absolute inset-x-0 bottom-0 h-16 bg-linear-to-t from-black/30 to-transparent pointer-events-none" />

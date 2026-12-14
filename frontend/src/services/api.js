@@ -12,6 +12,38 @@ export const getAssetUrl = (path) => {
   return /^https?:\/\//i.test(path) ? path : `${API_BASE_URL}${path}`;
 };
 
+export const getOptimizedImageUrl = (
+  path,
+  {
+    width,
+    height,
+    aspectRatio = "16:9",
+  } = {},
+) => {
+  const url = getAssetUrl(path);
+  if (!url || !/^https?:\/\/res\.cloudinary\.com\//i.test(url)) return url;
+
+  const parts = url.split("/upload/");
+  if (parts.length !== 2) return url;
+  const transformations = ["f_auto", "q_auto"];
+  if (width) transformations.push(`w_${width}`);
+  if (height) transformations.push(`h_${height}`);
+  transformations.push("c_fill", `g_auto`, `ar_${aspectRatio}`);
+  return `${parts[0]}/upload/${transformations.join(",")}/${parts[1]}`;
+};
+
+export const getResponsiveImageUrlSet = (
+  path,
+  widths = [480, 768, 1024, 1440],
+  options = {},
+) =>
+  widths
+    .map(
+      (width) =>
+        `${getOptimizedImageUrl(path, { ...options, width })} ${width}w`,
+    )
+    .join(", ");
+
 const API = axios.create({
   baseURL: `${API_BASE_URL}/api/v1`,
 });

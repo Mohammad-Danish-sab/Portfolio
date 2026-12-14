@@ -1,5 +1,8 @@
 import { Link } from "react-router-dom";
-import { getAssetUrl } from "../services/api";
+import {
+  getOptimizedImageUrl,
+  getResponsiveImageUrlSet,
+} from "../services/api";
 
 export const ProjectCard = ({ project }) => {
   return (
@@ -8,14 +11,28 @@ export const ProjectCard = ({ project }) => {
         <img
           src={
             project.image_url
-              ? getAssetUrl(project.image_url)
+              ? getOptimizedImageUrl(project.image_url, {
+                  width: 768,
+                  aspectRatio: "16:9",
+                })
               : "/project-fallback.svg"
           }
+          srcSet={
+            project.image_url
+              ? getResponsiveImageUrlSet(project.image_url, [480, 768, 1024], {
+                  aspectRatio: "16:9",
+                })
+              : undefined
+          }
+          sizes="(max-width: 767px) 100vw, (max-width: 1023px) 50vw, 33vw"
           onError={(event) => {
             event.currentTarget.onerror = null;
             event.currentTarget.src = "/project-fallback.svg";
           }}
           alt={project.image_alt_text || project.title}
+          loading="lazy"
+          decoding="async"
+          fetchPriority="low"
           className="w-full h-48 object-cover rounded-xl mb-4 cursor-pointer hover:opacity-95 transition-opacity"
         />
       </Link>

@@ -1,6 +1,10 @@
 import { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
-import { fetchProjectById, getAssetUrl } from "../services/api";
+import {
+  fetchProjectById,
+  getOptimizedImageUrl,
+  getResponsiveImageUrlSet,
+} from "../services/api";
 import { ArrowLeft, ExternalLink, Code2, Layers } from "lucide-react";
 
 export const ProjectDetail = () => {
@@ -95,14 +99,29 @@ export const ProjectDetail = () => {
             <img
               src={
                 project.image_url
-                  ? getAssetUrl(project.image_url)
+                  ? getOptimizedImageUrl(project.image_url, {
+                      width: 1440,
+                      aspectRatio: "16:9",
+                    })
                   : "/project-fallback.svg"
               }
+              srcSet={
+                project.image_url
+                  ? getResponsiveImageUrlSet(
+                      project.image_url,
+                      [640, 768, 1024, 1440],
+                      { aspectRatio: "16:9" },
+                    )
+                  : undefined
+              }
+              sizes="(max-width: 640px) 100vw, (max-width: 1024px) 90vw, 1024px"
               onError={(event) => {
                 event.currentTarget.onerror = null;
                 event.currentTarget.src = "/project-fallback.svg";
               }}
               alt={project.image_alt_text || project.title}
+              loading="eager"
+              decoding="async"
               className="w-full h-64 sm:h-87.5 md:h-112.5 object-cover"
             />
         </div>
