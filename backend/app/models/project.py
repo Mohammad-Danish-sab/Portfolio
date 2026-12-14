@@ -1,5 +1,6 @@
 from sqlalchemy import Column, Integer, String, Text
 from sqlalchemy.dialects.postgresql import ARRAY
+from sqlalchemy.dialects.postgresql import JSONB
 from app.core.database import Base
 
 class Project(Base):
@@ -16,3 +17,7 @@ class Project(Base):
     live_url = Column(String, nullable=True)
     image_url = Column(String, nullable=True)
     screenshots = Column(ARRAY(String), nullable=True)
+    image_public_id = Column(String, nullable=True)
+    image_metadata = Column(JSONB, nullable=True)
+    screenshot_public_ids = Column(ARRAY(String), nullable=True)
+    screenshot_metadata = Column(JSONB, nullable=True)

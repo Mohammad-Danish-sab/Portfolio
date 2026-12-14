@@ -18,10 +18,13 @@ export const EditProjectModal = ({
     live_url: "",
   });
   const [image, setImage] = useState(null);
+  const [screenshots, setScreenshots] = useState([]);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     if (project) {
+      setImage(null);
+      setScreenshots([]);
       setFormData({
         admin_key: "",
         title: project.title || "",
@@ -53,6 +56,7 @@ export const EditProjectModal = ({
       if (image) {
         data.append("image", image);
       }
+      screenshots.forEach((file) => data.append("screenshots", file));
 
       await updateProject(projectId, data, formData.admin_key);
       alert("Project updated successfully!");
@@ -191,6 +195,21 @@ export const EditProjectModal = ({
               type="file"
               accept="image/*"
               onChange={(e) => setImage(e.target.files[0])}
+              className="w-full text-xs text-gray-600"
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-gray-700 mb-1">
+              Replace Screenshots (optional)
+            </label>
+            <input
+              type="file"
+              accept="image/*"
+              multiple
+              onChange={(e) =>
+                setScreenshots(Array.from(e.target.files || []))
+              }
               className="w-full text-xs text-gray-600"
             />
           </div>

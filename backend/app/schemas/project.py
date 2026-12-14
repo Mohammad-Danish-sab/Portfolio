@@ -1,4 +1,4 @@
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 from pydantic import BaseModel
 
 class ProjectBase(BaseModel):
@@ -10,6 +10,10 @@ class ProjectBase(BaseModel):
     live_url: Optional[str] = None
     image_url: Optional[str] = None
     screenshots: Optional[List[str]] = []
+    image_public_id: Optional[str] = None
+    image_metadata: Optional[Dict[str, Any]] = None
+    screenshot_public_ids: Optional[List[str]] = []
+    screenshot_metadata: Optional[List[Dict[str, Any]]] = []
 
 class ProjectCreate(ProjectBase):
     pass

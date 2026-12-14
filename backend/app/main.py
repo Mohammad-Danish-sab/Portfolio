@@ -1,10 +1,9 @@
 from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
-import os
 
 from app.core.config import settings
-from app.core.database import Base, engine
+from app.core.database import Base, engine, ensure_project_image_columns
 
 # Import model modules to register tables in Base.metadata
 from app.models import project, contact, skill 
@@ -12,6 +11,7 @@ from app.routers import projects, contact as contact_router, skills
 
 # Create database tables if they don't exist
 Base.metadata.create_all(bind=engine)
+ensure_project_image_columns()
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
@@ -19,7 +19,6 @@ app = FastAPI(
     openapi_url=f"{settings.API_V1_STR}/openapi.json"
 )
 
-os.makedirs("static/uploads", exist_ok=True)
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
 # Parse allowed origins cleanly from settings or fallback list

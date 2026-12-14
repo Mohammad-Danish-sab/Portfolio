@@ -1,33 +1,17 @@
 import json
-import os
-import shutil
-import uuid
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile, status
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.core.cloudinary_storage import delete_image, upload_image
 from app.core.database import get_db
 from app.models.project import Project
 from app.schemas.project import ProjectResponse
 
 # Note: prefix is empty because main.py mounts this router with prefix="/api/v1"
 router = APIRouter(prefix="/projects", tags=["Projects"])
-
-UPLOAD_DIR = "static/uploads"
-os.makedirs(UPLOAD_DIR, exist_ok=True)
-
-
-def save_file(file: UploadFile) -> str:
-    """Saves uploaded file and returns accessible static path."""
-    file_ext = os.path.splitext(file.filename)[1]
-    filename = f"{uuid.uuid4()}{file_ext}"
-    file_path = os.path.join(UPLOAD_DIR, filename)
-    with open(file_path, "wb") as buffer:
-        shutil.copyfileobj(file.file, buffer)
-    return f"/static/uploads/{filename}"
-
 
 def verify_admin_key(admin_key: str):
     """Admin passcode verification helper."""
@@ -91,10 +75,18 @@ async def create_project(
     verify_admin_key(x_admin_key)
 
     tech_list = parse_technologies(technologies)
-    image_url = save_file(image) if image and image.filename else None
-    screenshot_urls = [
-        save_file(shot) for shot in screenshots if shot and shot.filename
-    ]
+    image_upload = await upload_image(image) if image and image.filename else None
+    screenshot_uploads = []
+    for shot in screenshots:
+        if shot and shot.filename:
+            try:
+                screenshot_uploads.append(await upload_image(shot))
+            except HTTPException:
+                if image_upload:
+                    await delete_image(image_upload["public_id"])
+                for uploaded in screenshot_uploads:
+                    await delete_image(uploaded["public_id"])
+                raise
 
     db_project = Project(
         title=title,
@@ -103,13 +95,25 @@ async def create_project(
         technologies=tech_list,
         github_url=github_url,
         live_url=live_url,
-        image_url=image_url,
-        screenshots=screenshot_urls,
+        image_url=image_upload["url"] if image_upload else None,
+        screenshots=[item["url"] for item in screenshot_uploads],
+        image_public_id=image_upload["public_id"] if image_upload else None,
+        image_metadata=image_upload["metadata"] if image_upload else None,
+        screenshot_public_ids=[item["public_id"] for item in screenshot_uploads],
+        screenshot_metadata=[item["metadata"] for item in screenshot_uploads],
     )
 
     db.add(db_project)
-    db.commit()
-    db.refresh(db_project)
+    try:
+        db.commit()
+        db.refresh(db_project)
+    except Exception:
+        db.rollback()
+        if image_upload:
+            await delete_image(image_upload["public_id"])
+        for uploaded in screenshot_uploads:
+            await delete_image(uploaded["public_id"])
+        raise
     return db_project
 
 
@@ -142,22 +146,66 @@ async def update_project(
     project.github_url = github_url
     project.live_url = live_url
 
+    old_cover_public_id = project.image_public_id
+    old_screenshot_public_ids = list(project.screenshot_public_ids or [])
+    new_cover_public_id = None
+    new_screenshot_public_ids = []
+
     if image and image.filename:
-        project.image_url = save_file(image)
+        try:
+            image_upload = await upload_image(image)
+        except HTTPException:
+            raise
+        new_cover_public_id = image_upload["public_id"]
+        project.image_url = image_upload["url"]
+        project.image_public_id = image_upload["public_id"]
+        project.image_metadata = image_upload["metadata"]
 
     valid_screenshots = [
         shot for shot in screenshots if shot and shot.filename
     ]
     if valid_screenshots:
-        project.screenshots = [save_file(shot) for shot in valid_screenshots]
+        screenshot_uploads = []
+        try:
+            for shot in valid_screenshots:
+                uploaded = await upload_image(shot)
+                screenshot_uploads.append(uploaded)
+                new_screenshot_public_ids.append(uploaded["public_id"])
+        except HTTPException:
+            if new_cover_public_id:
+                await delete_image(new_cover_public_id)
+            for uploaded in screenshot_uploads:
+                await delete_image(uploaded["public_id"])
+            raise
 
-    db.commit()
-    db.refresh(project)
+        project.screenshots = [item["url"] for item in screenshot_uploads]
+        project.screenshot_public_ids = [
+            item["public_id"] for item in screenshot_uploads
+        ]
+        project.screenshot_metadata = [
+            item["metadata"] for item in screenshot_uploads
+        ]
+
+    try:
+        db.commit()
+        db.refresh(project)
+    except Exception:
+        db.rollback()
+        if new_cover_public_id:
+            await delete_image(new_cover_public_id)
+        for public_id in new_screenshot_public_ids:
+            await delete_image(public_id)
+        raise
+
+    if new_cover_public_id:
+        await delete_image(old_cover_public_id)
+    for public_id in old_screenshot_public_ids if new_screenshot_public_ids else []:
+        await delete_image(public_id)
     return project
 
 
 @router.delete("/{project_id}", status_code=status.HTTP_200_OK)
-def delete_project(
+async def delete_project(
     project_id: int,
     x_admin_key: str = Header(..., alias="x-admin-key"),
     db: Session = Depends(get_db),
@@ -168,6 +216,12 @@ def delete_project(
     if not project:
         raise HTTPException(status_code=404, detail="Project not found")
 
+    public_ids = list(project.screenshot_public_ids or [])
+    if project.image_public_id:
+        public_ids.append(project.image_public_id)
+
     db.delete(project)
     db.commit()
+    for public_id in public_ids:
+        await delete_image(public_id)
     return {"message": f"Project with ID {project_id} deleted successfully."}
