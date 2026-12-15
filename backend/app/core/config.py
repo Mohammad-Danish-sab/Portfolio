@@ -1,5 +1,6 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from pydantic import Field
+from urllib.parse import unquote, urlparse
 
 class Settings(BaseSettings):
     PROJECT_NAME: str = "AI & Full Stack Developer Portfolio API"
@@ -24,11 +25,26 @@ class Settings(BaseSettings):
     CLOUDINARY_CLOUD_NAME: str = ""
     CLOUDINARY_API_KEY: str = ""
     CLOUDINARY_API_SECRET: str = ""
+    CLOUDINARY_URL: str = ""
     CLOUDINARY_FOLDER: str = "portfolio/projects"
     IMAGE_MAX_UPLOAD_SIZE_MB: int = Field(default=5, ge=1)
 
     model_config = SettingsConfigDict(
         env_file=".env", env_file_encoding="utf-8", extra="ignore"
     )
+
+    def model_post_init(self, __context) -> None:
+        if self.CLOUDINARY_URL:
+            parsed = urlparse(self.CLOUDINARY_URL)
+            if parsed.scheme == "cloudinary" and parsed.hostname:
+                self.CLOUDINARY_CLOUD_NAME = (
+                    self.CLOUDINARY_CLOUD_NAME or parsed.hostname
+                )
+                self.CLOUDINARY_API_KEY = (
+                    self.CLOUDINARY_API_KEY or unquote(parsed.username or "")
+                )
+                self.CLOUDINARY_API_SECRET = (
+                    self.CLOUDINARY_API_SECRET or unquote(parsed.password or "")
+                )
 
 settings = Settings()
