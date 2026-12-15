@@ -7,7 +7,7 @@ from app.schemas.skill import SkillCreate, SkillResponse
 from app.core.config import settings
 
 # Router definition without duplicate URL prefixes
-router = APIRouter(tags=["skills"])
+router = APIRouter(prefix="/skills", tags=["skills"])
 
 @router.get("/", response_model=List[SkillResponse])
 def get_skills(db: Session = Depends(get_db)):

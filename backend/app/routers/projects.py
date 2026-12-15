@@ -264,7 +264,7 @@ async def create_project(
         if shot and shot.filename:
             try:
                 screenshot_uploads.append(
-                    await upload_image(shot, project_id=project_id)
+                    await upload_image(shot)
                 )
             except HTTPException:
                 if image_upload:

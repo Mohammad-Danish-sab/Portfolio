@@ -3,6 +3,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi import Request
 from fastapi.responses import JSONResponse
+from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.core.config import settings
@@ -13,8 +14,16 @@ from app.models import project, contact, skill
 from app.routers import projects, contact as contact_router, skills, cloudinary
 
 # Create database tables if they don't exist
-Base.metadata.create_all(bind=engine)
-ensure_project_image_columns()
+try:
+    Base.metadata.create_all(bind=engine)
+    ensure_project_image_columns()
+except SQLAlchemyError as exc:
+    # Render should remain responsive while a database connection recovers.
+    import logging
+    logging.getLogger(__name__).exception(
+        "Database initialization failed; the API will retry on requests.",
+        exc_info=exc,
+    )
 
 app = FastAPI(
     title=settings.PROJECT_NAME,
@@ -67,3 +76,18 @@ app.include_router(
 @app.get("/")
 def root():
     return {"status": "online", "message": "API Server Operational"}
+
+
+@app.get(f"{settings.API_V1_STR}/health")
+def health():
+    try:
+        with engine.connect() as connection:
+            connection.execute(text("SELECT 1"))
+        database_status = "ok"
+    except SQLAlchemyError:
+        database_status = "unavailable"
+
+    return {
+        "status": "ok" if database_status == "ok" else "degraded",
+        "database": database_status,
+    }

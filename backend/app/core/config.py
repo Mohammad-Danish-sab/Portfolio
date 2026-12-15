@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     )
     # Allows the Vercel production URL and preview deployments. Set this to an
     # exact domain pattern in Render when a stricter policy is desired.
-    ALLOWED_ORIGIN_REGEX: str = r"https://.*\.vercel\.app"
+    ALLOWED_ORIGIN_REGEX: str = r"https://.*\.(vercel\.app|onrender\.com)"
 
     # Direct database connection string
     DATABASE_URL: str
