@@ -77,7 +77,10 @@ export const AddProjectModal = ({ isOpen, onClose, onProjectAdded }) => {
           "Validation error: Please ensure all required fields are filled.",
         );
       } else {
-        setErrorMsg("Failed to upload. Please check backend connection.");
+        setErrorMsg(
+          err.response?.data?.detail ||
+            "Failed to upload. Please check backend connection.",
+        );
       }
       toast.error("Project upload failed.");
     } finally {

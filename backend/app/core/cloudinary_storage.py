@@ -1,6 +1,8 @@
 import asyncio
 import logging
 import uuid
+from pathlib import Path
+from shutil import copyfileobj
 from typing import Dict, Optional
 
 import cloudinary
@@ -25,16 +27,23 @@ cloudinary.config(
 
 
 def is_configured() -> bool:
+    placeholders = {"", "replace", "your-cloud-name", "your-api-key", "your-api-secret"}
     return bool(
-        settings.CLOUDINARY_CLOUD_NAME
-        and settings.CLOUDINARY_API_KEY
-        and settings.CLOUDINARY_API_SECRET
+        settings.CLOUDINARY_CLOUD_NAME.strip().lower() not in placeholders
+        and settings.CLOUDINARY_API_KEY.strip().lower() not in placeholders
+        and settings.CLOUDINARY_API_SECRET.strip().lower() not in placeholders
+        and "<" not in settings.CLOUDINARY_API_KEY
+        and "<" not in settings.CLOUDINARY_API_SECRET
     )
 
 
 def is_project_asset(public_id: str, project_id: int) -> bool:
     if not public_id:
         return False
+    if public_id.startswith("local-asset-"):
+        return True
+    if public_id.startswith(f"local-project-{project_id}-"):
+        return True
     expected_prefix = f"{settings.CLOUDINARY_FOLDER}/project-{project_id}-"
     legacy_new_prefix = f"project-{project_id}-"
     return public_id.startswith(expected_prefix) or public_id.startswith(legacy_new_prefix)
@@ -134,7 +143,6 @@ async def upload_image(
     project_id: int | None = None,
 ) -> Dict:
     validate_image(file)
-    require_configuration()
 
     file.file.seek(0)
     position = file.file.tell()
@@ -149,6 +157,49 @@ async def upload_image(
                 f"{settings.IMAGE_MAX_UPLOAD_SIZE_MB} MB image size limit."
             ),
         )
+
+    if not is_configured():
+        logger.warning("Cloudinary is not configured; storing project image locally")
+        uploads_dir = Path("static") / "uploads"
+        uploads_dir.mkdir(parents=True, exist_ok=True)
+
+        extension = Path(file.filename or "image").suffix.lower()
+        if extension not in {".jpg", ".jpeg", ".png", ".webp"}:
+            extension = ".png"
+        public_id = (
+            f"local-project-{project_id}-{uuid.uuid4().hex}{extension}"
+            if project_id is not None
+            else f"local-asset-{uuid.uuid4().hex}{extension}"
+        )
+        destination = uploads_dir / public_id
+        file.file.seek(0)
+        with destination.open("wb") as output:
+            await asyncio.to_thread(copyfileobj, file.file, output)
+
+        file.file.seek(0)
+        with Image.open(file.file) as image:
+            width, height = image.size
+            image_format = (image.format or "").lower()
+
+        url = f"/static/uploads/{public_id}"
+        return {
+            "url": url,
+            "public_id": public_id,
+            "metadata": {
+                "public_id": public_id,
+                "resource_type": "image",
+                "type": "upload",
+                "format": image_format,
+                "bytes": destination.stat().st_size,
+                "width": width,
+                "height": height,
+                "version": None,
+                "secure_url": url,
+                "storage": "local",
+            },
+        }
+
+    require_configuration()
 
     try:
         file.file.seek(0)
@@ -204,6 +255,20 @@ async def delete_image(
 ) -> bool:
     if not public_id:
         return True
+    if public_id.startswith(("local-project-", "local-asset-")):
+        try:
+            path = Path("static") / "uploads" / public_id
+            if path.exists():
+                await asyncio.to_thread(path.unlink)
+            return True
+        except Exception as exc:
+            logger.exception("Failed to delete local project image")
+            if raise_on_error:
+                raise HTTPException(
+                    status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    detail="Failed to delete the local project image.",
+                ) from exc
+            return False
     try:
         for attempt in range(3):
             try:
