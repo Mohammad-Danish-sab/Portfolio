@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import {
   fetchProjectById,
+  getAssetUrl,
   getOptimizedImageUrl,
   getResponsiveImageUrlSet,
 } from "../services/api";

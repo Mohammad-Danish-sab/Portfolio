@@ -1,4 +1,4 @@
-from app.database import engine
+from app.core.database import engine
 
 try:
     conn = engine.connect()
