@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="x-apple-disable-message-reformatting">
+  <title>Portfolio Contact Notification</title>
+  <!--[if mso]>
+  <style type="text/css">
+    table { border-collapse: collapse; }
+  </style>
+  <![endif]-->
+  <style>
+    @media only screen and (max-width: 620px) {
+      .email-container { width: 100% !important; }
+      .email-padding { padding-left: 20px !important; padding-right: 20px !important; }
+      .email-content { padding: 24px 20px !important; }
+      .sender-name { font-size: 22px !important; }
+    }
+  </style>
+</head>
+<body style="margin:0; padding:0; background-color:#f3f5f7;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%; background-color:#f3f5f7;">
+    <tr>
+      <td align="center" style="padding:32px 12px;">
+        <table role="presentation" width="600" cellspacing="0" cellpadding="0" border="0" class="email-container" style="width:600px; max-width:600px; background-color:#ffffff; border-collapse:collapse;">
+          <tr>
+            <td style="background-color:#172554; padding:28px 32px;" class="email-padding">
+              <p style="margin:0 0 8px; font-family:Arial,Helvetica,sans-serif; font-size:12px; line-height:18px; color:#bfdbfe; text-transform:uppercase; letter-spacing:1.2px; font-weight:bold;">
+                Portfolio Contact Notification
+              </p>
+              <h1 style="margin:0; font-family:Arial,Helvetica,sans-serif; font-size:26px; line-height:34px; color:#ffffff; font-weight:bold;">
+                New portfolio inquiry
+              </h1>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:32px;" class="email-content">
+              <p style="margin:0 0 6px; font-family:Arial,Helvetica,sans-serif; font-size:12px; line-height:18px; color:#64748b; text-transform:uppercase; letter-spacing:.7px; font-weight:bold;">
+                Sender's Full Name
+              </p>
+              <p class="sender-name" style="margin:0 0 26px; font-family:Arial,Helvetica,sans-serif; font-size:24px; line-height:32px; color:#1d4ed8; font-weight:bold;">
+                $sender_name
+              </p>
+
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%; border-collapse:collapse;">
+                <tr>
+                  <td style="padding:14px 16px; background-color:#f8fafc; border-left:4px solid #2563eb;">
+                    <p style="margin:0 0 4px; font-family:Arial,Helvetica,sans-serif; font-size:12px; line-height:18px; color:#64748b; text-transform:uppercase; letter-spacing:.7px; font-weight:bold;">
+                      Sender's Email Address
+                    </p>
+                    <p style="margin:0; font-family:Arial,Helvetica,sans-serif; font-size:15px; line-height:22px; color:#0f172a;">
+                      <a href="mailto:$sender_email" style="color:#1d4ed8; text-decoration:none;">$sender_email</a>
+                    </p>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding:18px 16px 0;">
+                    <p style="margin:0 0 4px; font-family:Arial,Helvetica,sans-serif; font-size:12px; line-height:18px; color:#64748b; text-transform:uppercase; letter-spacing:.7px; font-weight:bold;">
+                      Subject
+                    </p>
+                    <p style="margin:0; font-family:Arial,Helvetica,sans-serif; font-size:16px; line-height:24px; color:#0f172a; font-weight:bold;">
+                      $subject
+                    </p>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding:18px 16px 0;">
+                    <p style="margin:0 0 4px; font-family:Arial,Helvetica,sans-serif; font-size:12px; line-height:18px; color:#64748b; text-transform:uppercase; letter-spacing:.7px; font-weight:bold;">
+                      Submission Date and Time
+                    </p>
+                    <p style="margin:0; font-family:Arial,Helvetica,sans-serif; font-size:15px; line-height:22px; color:#0f172a;">
+                      $submitted_at
+                    </p>
+                  </td>
+                </tr>
+              </table>
+
+              <p style="margin:28px 0 10px; font-family:Arial,Helvetica,sans-serif; font-size:12px; line-height:18px; color:#64748b; text-transform:uppercase; letter-spacing:.7px; font-weight:bold;">
+                Message
+              </p>
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="width:100%; border-collapse:collapse;">
+                <tr>
+                  <td style="padding:20px; background-color:#f8fafc; border:1px solid #e2e8f0; border-radius:6px;">
+                    <p style="margin:0; font-family:Arial,Helvetica,sans-serif; font-size:16px; line-height:26px; color:#334155;">
+                      $message
+                    </p>
+                  </td>
+                </tr>
+              </table>
+
+              <table role="presentation" cellspacing="0" cellpadding="0" border="0" style="margin-top:26px;">
+                <tr>
+                  <td style="border-radius:5px; background-color:#2563eb;">
+                    <a href="mailto:$sender_email" style="display:inline-block; padding:12px 18px; font-family:Arial,Helvetica,sans-serif; font-size:14px; line-height:20px; color:#ffffff; text-decoration:none; font-weight:bold;">
+                      Reply to Sender
+                    </a>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding:22px 32px; background-color:#f8fafc; border-top:1px solid #e2e8f0;" class="email-padding">
+              <p style="margin:0; font-family:Arial,Helvetica,sans-serif; font-size:12px; line-height:18px; color:#64748b; text-align:center;">
+                This message was sent through your portfolio contact form.
+              </p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
