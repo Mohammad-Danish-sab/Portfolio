@@ -29,6 +29,16 @@ class Settings(BaseSettings):
     CLOUDINARY_FOLDER: str = "portfolio/projects"
     IMAGE_MAX_UPLOAD_SIZE_MB: int = Field(default=5, ge=1)
 
+    # SMTP credentials are read only from environment variables.
+    SMTP_HOST: str = "smtp.gmail.com"
+    SMTP_PORT: int = Field(default=587, ge=1, le=65535)
+    SMTP_USERNAME: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_FROM_EMAIL: str = ""
+    SMTP_USE_TLS: bool = True
+    SMTP_USE_SSL: bool = False
+    CONTACT_RECIPIENT_EMAIL: str = "danish.sab05@gmail.com"
+
     model_config = SettingsConfigDict(
         env_file=".env", env_file_encoding="utf-8", extra="ignore"
     )

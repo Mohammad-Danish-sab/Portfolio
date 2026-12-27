@@ -1,20 +1,55 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { sendContactMessage } from '../services/api';
 import { Mail, MapPin, Send, CheckCircle } from 'lucide-react';
 
 export const Contact = () => {
   const [formData, setFormData] = useState({ name: '', email: '', subject: '', message: '' });
   const [status, setStatus] = useState({ loading: false, success: false, error: null });
+  const [errors, setErrors] = useState({});
+  const submittingRef = useRef(false);
+
+  const validateForm = () => {
+    const nextErrors = {};
+    if (formData.name.trim().length < 2) nextErrors.name = 'Please enter your full name.';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email.trim())) {
+      nextErrors.email = 'Please enter a valid email address.';
+    }
+    if (formData.subject.trim().length < 2) nextErrors.subject = 'Please enter a subject.';
+    if (formData.message.trim().length < 10) {
+      nextErrors.message = 'Please enter a message of at least 10 characters.';
+    }
+    setErrors(nextErrors);
+    return Object.keys(nextErrors).length === 0;
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (submittingRef.current || !validateForm()) return;
+    submittingRef.current = true;
     setStatus({ loading: true, success: false, error: null });
     try {
       await sendContactMessage(formData);
       setStatus({ loading: false, success: true, error: null });
       setFormData({ name: '', email: '', subject: '', message: '' });
     } catch (error) {
-      setStatus({ loading: false, success: false, error: "Failed to send message. Please try again." });
+      const message = error.response?.data?.detail;
+      setStatus({
+        loading: false,
+        success: false,
+        error: typeof message === 'string'
+          ? message
+          : "Unable to send your message right now. Please try again.",
+      });
+    } finally {
+      submittingRef.current = false;
+    }
+  };
+
+  const handleChange = (field) => (e) => {
+    setFormData({ ...formData, [field]: e.target.value });
+    setErrors({ ...errors, [field]: undefined });
+    if (status.success || status.error) {
+      setStatus({ loading: false, success: false, error: null });
     }
   };
 
@@ -61,28 +96,43 @@ export const Contact = () => {
                 </div>
               )}
 
+              {status.error && (
+                <div role="alert" className="p-4 rounded-xl bg-red-500/10 border border-red-500/30 text-red-600">
+                  {status.error}
+                </div>
+              )}
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
                 <div>
                   <label className="block text-s font-medium text-[#B95712] mb-2">NAME</label>
                   <input
                     type="text"
                     required
+                    minLength={2}
+                    maxLength={100}
                     value={formData.name}
-                    onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                    onChange={handleChange('name')}
+                    aria-invalid={Boolean(errors.name)}
+                    aria-describedby={errors.name ? 'name-error' : undefined}
                     className="w-full px-4 py-3 rounded-xl bg-[#e4e5e6] text-black focus:outline-none focus:border-cyan-500 transition-colors"
                     placeholder="Enter Your Name"
                   />
+                  {errors.name && <p id="name-error" className="mt-2 text-sm text-red-600">{errors.name}</p>}
                 </div>
                 <div>
                   <label className="block text-s font-medium text-[#B95712] mb-2">EMAIL</label>
                   <input
                     type="email"
                     required
+                    maxLength={254}
                     value={formData.email}
-                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
+                    onChange={handleChange('email')}
+                    aria-invalid={Boolean(errors.email)}
+                    aria-describedby={errors.email ? 'email-error' : undefined}
                     className="w-full px-4 py-3 rounded-xl bg-[#e4e5e6] text-black focus:outline-none focus:border-cyan-500 transition-colors"
                     placeholder="email@.com"
                   />
+                  {errors.email && <p id="email-error" className="mt-2 text-sm text-red-600">{errors.email}</p>}
                 </div>
               </div>
 
@@ -91,11 +141,16 @@ export const Contact = () => {
                 <input
                   type="text"
                   required
+                  minLength={2}
+                  maxLength={200}
                   value={formData.subject}
-                  onChange={(e) => setFormData({ ...formData, subject: e.target.value })}
+                  onChange={handleChange('subject')}
+                  aria-invalid={Boolean(errors.subject)}
+                  aria-describedby={errors.subject ? 'subject-error' : undefined}
                   className="w-full px-4 py-3 rounded-xl bg-[#e4e5e6] text-gray-600 focus:outline-none focus:border-cyan-500 transition-colors"
                   placeholder="System Architecture Consultation"
                 />
+                {errors.subject && <p id="subject-error" className="mt-2 text-sm text-red-600">{errors.subject}</p>}
               </div>
 
               <div>
@@ -103,11 +158,16 @@ export const Contact = () => {
                 <textarea
                   rows={5}
                   required
+                  minLength={10}
+                  maxLength={5000}
                   value={formData.message}
-                  onChange={(e) => setFormData({ ...formData, message: e.target.value })}
+                  onChange={handleChange('message')}
+                  aria-invalid={Boolean(errors.message)}
+                  aria-describedby={errors.message ? 'message-error' : undefined}
                   className="w-full px-4 py-3 rounded-xl bg-[#e4e5e6] text-gray-600 focus:outline-none focus:border-cyan-500 transition-colors resize-none"
                   placeholder="Outline your project scope or opportunity..."
                 />
+                {errors.message && <p id="message-error" className="mt-2 text-sm text-red-600">{errors.message}</p>}
               </div>
 
               <button

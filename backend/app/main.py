@@ -12,6 +12,7 @@ from app.core.database import Base, engine, ensure_project_image_columns
 # Import model modules to register tables in Base.metadata
 from app.models import project, contact, skill 
 from app.routers import projects, contact as contact_router, skills, cloudinary
+from app.schemas.contact import ContactResponse
 
 # Create database tables if they don't exist
 try:
@@ -66,6 +67,15 @@ async def database_exception_handler(
 # Include routers with explicit API V1 prefixes
 app.include_router(projects.router, prefix=f"{settings.API_V1_STR}", tags=["Projects"])
 app.include_router(contact_router.router, prefix=f"{settings.API_V1_STR}", tags=["Contact"])
+# Keep the requested public endpoint while preserving the existing API-v1 route.
+app.add_api_route(
+    "/api/contact",
+    contact_router.create_contact_message,
+    methods=["POST"],
+    response_model=ContactResponse,
+    status_code=201,
+    tags=["Contact"],
+)
 app.include_router(skills.router, prefix=f"{settings.API_V1_STR}", tags=["Skills"])
 app.include_router(
     cloudinary.router,

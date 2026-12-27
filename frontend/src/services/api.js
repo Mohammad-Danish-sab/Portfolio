@@ -80,7 +80,7 @@ export const fetchProjectById = (id) => API.get(`/projects/${id}`);
 
 // Send contact form message
 export const sendContactMessage = (contactData) =>
-  API.post("/contact/", contactData);
+  axios.post(`${API_BASE_URL}/api/contact`, contactData);
 
 // ---------------- ADMIN PROTECTED APIS ---------------- //
 
